@@ -28,22 +28,26 @@ OctoFit Tracker is a three-tier application for a school fitness program. The st
 
 ## Implementation decisions
 
-Record your plan here before editing code.
-
-- Presentation tier decision:
-- Logic tier decision:
-- Data tier decision:
-- Activity tracking approach:
-- Team management approach:
-- Leaderboard approach:
-- Workout suggestions approach:
+- Presentation tier decision: Use React 19 route components for each capability, the shared `getJson` client for every API request, and Bootstrap layout styles. Each screen must explicitly render loading, empty, success, and accessible error states. Workout suggestions will request the seeded demo user's email, `mona@example.com`.
+- Logic tier decision: Keep `/api` route handlers thin and place validation and domain behavior in explicit functions in `octofitService.ts`. Return deliberate 4xx responses for bad input or missing referenced records; reserve 500 responses for unexpected server failures through the existing error middleware.
+- Data tier decision: Use Mongoose schemas with required fields and ObjectId references for users and teams. Activity fields, team members, and workout metadata will be validated by the models. Seed data through stable upserts, preserve unrelated records, and reconcile an existing demo user's membership when the seed moves it to another team.
+- Activity tracking approach: Validate `userId`, `teamId`, `type`, and `minutes` before writes. Reject malformed IDs and references that do not exist with 4xx responses, and do not fall through to Mongoose cast errors. Create the activity with ObjectId `user` and `team` references, a positive points value derived from the submitted duration, and the current `occurredAt` timestamp.
+- Team management approach: Require a non-empty `name` and preserve the submitted `mascot` and `members`. Normalize member IDs only after validating them, create the team, and expose members as ObjectIds in API responses. A missing team name is a 400-level validation failure.
+- Leaderboard approach: Aggregate `points` from activities for each team, sum the values, sort teams by descending total, assign ranks from 1 in sorted order, and expose only `teamName`, `totalPoints`, and `rank`. Team names missing from activity data will not appear unless they have a score.
+- Workout suggestions approach: Decode the `:userEmail` route parameter, require a matching user, and inspect that user's recent activity type or the user's `fitnessGoal`. Match the first workout suggestion to the most relevant endurance, strength, or other seeded focus, and include a human-readable `reason`. Return a 4xx response for an unknown email.
 
 ## Test plan
 
-Record the commands you run and what each failure means.
-
+- Implement in small test-driven slices: data and seed behavior, API behavior, then presentation behavior. Re-run the focused command after each slice before running builds.
 - Data-tier command: `npm run test:data --prefix octofit-tracker/backend`
+  - Verifies Mongoose-required fields and seed/upsert behavior. A failure means a model schema or stable seeding and team-membership reconciliation is incomplete.
 - API command: `npm run test:api --prefix octofit-tracker/backend`
+  - Verifies route status codes, service behavior, activity validation, leaderboard ordering, and workout lookup. A failure means the route/service contract or deliberate 4xx handling needs correction.
 - Frontend command: `npm test --prefix octofit-tracker/frontend`
+  - Verifies all React routes fetch the expected contract and render loading, empty, success, and error states. A failure means the component, shared API client, or accessible presentation behavior is incomplete.
 - Backend build command: `npm run build --prefix octofit-tracker/backend`
+  - Runs TypeScript type-checking without emitting output. A failure means the backend implementation has a type or module/API mismatch.
 - Frontend build command: `npm run build --prefix octofit-tracker/frontend`
+  - Runs React/TypeScript type-checking and creates the Vite production build. A failure means the frontend implementation has a type, module, JSX, or bundling mismatch.
+
+The implementation is complete only when the data, API, and frontend tests pass and both builds succeed.
